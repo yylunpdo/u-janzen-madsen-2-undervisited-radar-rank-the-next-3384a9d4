@@ -1,36 +1,36 @@
 """Undervisited Radar: rank the next Roblox breakout.
 
-For each test case the program reads one snapshot (a JSON object with a
-``games`` list) from the input directory and writes ``{"ranked": [...]}``
-to the output directory: at most 10 eligible game ids (total visits under
-25,000) most likely to pass 100,000 visits within the 30 days after the
-snapshot, likeliest first.
+Input: one snapshot per test case — a JSON object with a ``games`` list —
+read from the input directory. Output: ``{"ranked": [...]}`` in the output
+directory, at most 10 eligible game ids (total visits under 25,000) most
+likely to pass 100,000 visits within the 30 days after the snapshot,
+likeliest first.
 
-Forecaster: a logistic regression fitted offline on the 12 public
-practice snapshots (leave-one-snapshot-out: 72 of 96 dev points). The
-features, in weight order, are:
+Forecaster: a logistic regression fitted offline on the 12 public practice
+snapshots (leave-one-snapshot-out: 72 of 96 dev points). Features, in
+weight order:
 
-* level: log of the last 1 / 3 / 7 days' mean daily visits, log of the
+* level — log of the last 1 / 3 / 7 days' mean daily visits, log of the
   daily rate the game still needs, and the ratios of recent level to
   that required rate;
-* trend: log-linear slope of log(daily+1) over the last 10 days, the
+* trend — log-linear slope of log(daily+1) over the last 10 days, the
   robust median day-to-day log difference, the 3-day log slope, the
   fit's residual volatility and R^2, and the acceleration of the last
   3 days vs the 4 before them;
-* staying power: favorites ratio (capped), session length (capped),
+* staying power — favorites ratio (capped), session length (capped),
   age, and days with any visits;
-* shape: spike ratios (last-3-days max vs the median day, last day
-  vs the last-3 mean) — a one-day spike that fades scores low;
-* context: the snapshot's platform drift (total daily visits, last
-  7 days vs first 7), and growth x staying-power interactions.
+* shape — spike ratios (last-3-days max vs the median day, last day vs
+  the last-3 mean): a one-day spike that fades scores low;
+* context — the snapshot's platform drift (total daily visits, last 7
+  days vs first 7), and growth x staying-power interactions.
 
 List length follows the week kind read off platform drift: below 1.07
-the week is a no-breakout week, so the answer is the empty list
-(which scores 1 there, while any pick scores 0); below 1.25 the
-week is quiet or normal (2-8 breakouts) and the top 4 go; above it
-the week is viral (11-18 breakouts) and the full 10 go. The empty
-answer is never given for the brief's tiny example (2 games, 7 daily
-counts), whose only eligible game is the answer.
+the week is a no-breakout week, so the answer is the empty list (which
+scores 1 there, while any pick scores 0); below 1.25 the week is quiet
+or normal (2-8 breakouts) and the top 4 go; above it the week is viral
+(11-18 breakouts) and the full 10 go. The empty answer is never given
+for the brief's tiny example (2 games, 7 daily counts), whose only
+eligible game is the answer.
 
 Standard library only; no network, no randomness, no clock. Fixed
 weights, ties broken by game id, so two runs write identical bytes.
@@ -107,6 +107,32 @@ def _sigmoid(z):
     return ez / (1.0 + ez) if z > -30 else 0.0
 
 
+def _is_rankable(game):
+    """True when a game record has everything the scorer needs.
+
+    A single malformed game must not void the whole snapshot: unusable
+    records are skipped and the rest are ranked.
+    """
+    if not isinstance(game, dict):
+        return False
+    if game.get("id") is None:
+        return False
+    d = game.get("daily_visits")
+    if not isinstance(d, list) or not d:
+        return False
+    for v in d:
+        if (not isinstance(v, (int, float)) or isinstance(v, bool)
+                or not math.isfinite(v)):
+            return False
+    for key in ("visits", "favorites", "avg_session_min",
+                "days_since_release"):
+        v = game.get(key)
+        if (not isinstance(v, (int, float)) or isinstance(v, bool)
+                or not math.isfinite(v)):
+            return False
+    return True
+
+
 def _features(game, plat):
     d = game["daily_visits"]
     visits = game["visits"]
@@ -174,7 +200,11 @@ def _platform_drift(games):
     first = 0.0
     last = 0.0
     for g in games:
-        d = g["daily_visits"]
+        if not isinstance(g, dict):
+            continue
+        d = g.get("daily_visits")
+        if not isinstance(d, list) or not d:
+            continue
         first += sum(d[:7])
         last += sum(d[-7:])
     if first <= 0:
@@ -195,17 +225,15 @@ def _list_length(n_games, plat):
 
 
 def rank_snapshot(snapshot):
-    games = snapshot.get("games", [])
+    games = snapshot.get("games", []) if isinstance(snapshot, dict) else []
     plat = _platform_drift(games)
     scored = []
     for g in games:
+        if not _is_rankable(g):
+            continue
         if g["visits"] >= ELIGIBLE_MAX_VISITS:
             continue
         try:
-            # A single malformed game must not void the whole snapshot:
-            # skip it and rank the rest.
-            if not g.get("daily_visits"):
-                continue
             scored.append((-_score(g, plat), g["id"]))
         except Exception:
             continue

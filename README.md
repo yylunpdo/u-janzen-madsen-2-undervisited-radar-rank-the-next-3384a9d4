@@ -43,3 +43,10 @@ strong drift takes the full 10 (viral weeks, 11–18 breakouts).
   kept the builder session's unwitnessed start; the entry was rebuilt
   from scratch in a fresh recording under the current kit (level 127),
   same forecaster and same local grade.
+- Round 3 rebuild (5 Dec 2026): round 2's seal was held because its
+  builder session began before the recording, so its messages predated
+  the recording by more than the 300 s lag the seal allows; the entry
+  was rewritten fresh in a new session started after recording #3
+  (kit level 127), same forecaster, same weights, same local grade,
+  with a stricter malformed-game guard (non-numeric / non-finite
+  fields are skipped instead of voiding the snapshot).
