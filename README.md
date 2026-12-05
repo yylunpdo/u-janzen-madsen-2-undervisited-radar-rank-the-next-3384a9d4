@@ -38,3 +38,8 @@ strong drift takes the full 10 (viral weeks, 11–18 breakouts).
   p01 scores 0 (both breakouts are a fading launch and a flat grower the
   snapshot cannot show) and p02 0.39, p06 0.31 — just under the bar.
 - Runtime: ~0.05 s per case locally, far inside the 2 s cap.
+- Round 2 rebuild (5 Dec 2026): the first submission was rejected on
+  `transcripts_witnessed` because the kit that sealed it (level 97)
+  kept the builder session's unwitnessed start; the entry was rebuilt
+  from scratch in a fresh recording under the current kit (level 127),
+  same forecaster and same local grade.
